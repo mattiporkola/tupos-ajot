@@ -176,7 +176,7 @@ const ORDER=['path','footway','steps','bridleway','pedestrian','cycleway','track
 const renderer=new THREE.WebGLRenderer({antialias:true});renderer.setPixelRatio(Math.min(2,window.devicePixelRatio||1));renderer.setSize(innerWidth,innerHeight);
 renderer.domElement.style.position='absolute';renderer.domElement.style.left='0';renderer.domElement.style.top='0';renderer.domElement.style.zIndex='1';document.body.insertBefore(renderer.domElement,document.body.firstChild);
 const scene=new THREE.Scene();scene.background=new THREE.Color(0x9cc7e8);scene.fog=new THREE.Fog(0x9cc7e8,220,950);
-const cam=new THREE.PerspectiveCamera(60,innerWidth/innerHeight,0.2,2500);
+const cam=new THREE.PerspectiveCamera(62,innerWidth/innerHeight,0.2,2500);
 addEventListener('resize',()=>{renderer.setSize(innerWidth,innerHeight);cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix();});
 scene.add(new THREE.HemisphereLight(0xffffff,0x4d6b3a,1.0));const sun=new THREE.DirectionalLight(0xfff4e0,1.1);sun.position.set(-400,600,-250);scene.add(sun);
 {const gx=(bx0+bx1)/2,gz=(by0+by1)/2;const g=new THREE.Mesh(new THREE.PlaneGeometry(bx1-bx0+3000,by1-by0+3000),new THREE.MeshLambertMaterial({color:0x5e8a45}));g.rotation.x=-Math.PI/2;g.position.set(gx,0,gz);scene.add(g);}
@@ -236,6 +236,9 @@ function makeModel(k){const g=new THREE.Group();g.userData.fw=[];const v=VEH[k],
   box(g,1.7,0.55,Wd-0.12,-0.25,1.18,0,0xf4f1e6);box(g,0.05,0.45,Wd-0.25,0.62,1.18,0,0x2b3b4a);box(g,0.05,0.45,Wd-0.25,-1.12,1.18,0,0x2b3b4a);
   box(g,0.05,0.12,0.25,L/2,0.75,0.5,0xfff8b0);box(g,0.05,0.12,0.25,L/2,0.75,-0.5,0xfff8b0);}
  return g;}
+let camMode=0;const CAMN=['Takaa','Kaukaa','Ohjaamo','Ylhäältä'];
+document.getElementById('cam').onclick=()=>{camMode=(camMode+1)%4;say('Kamera: '+CAMN[camMode],1);};
+addEventListener('keydown',e=>{if(e.key==='c'||e.key==='C'){camMode=(camMode+1)%4;say('Kamera: '+CAMN[camMode],1);}});
 let model=null,modelKey='';const Z0={ltm:4.5,mopo:9,atv:8,bike:10,anglia:8};const CD={ltm:22,mopo:6.5,atv:8.5,bike:6,anglia:9.5};
 const camPos=new THREE.Vector3(),camLook=new THREE.Vector3();let camInit=false;
 function arrowAng(){return target?Math.atan2(target.y-car.y,target.x-car.x)-car.h:0;}
@@ -244,11 +247,13 @@ function frame(now){const dt=Math.min(0.05,(now-last)/1000);last=now;
  if(modelKey!==vk){if(model)scene.remove(model);model=makeModel(vk);modelKey=vk;scene.add(model);camInit=false;}
  const fl=spec.fly>0?Math.sin(Math.min(1,spec.fly/4)*Math.PI)*14:0;
  model.position.set(car.x,fl,car.y);model.rotation.y=-car.h;model.rotation.z=spec.fly>0?Math.sin(now/300)*0.05:0;
- for(const w of model.userData.fw)w.rotation.y=-car.steer;
+ for(const w of model.userData.fw)w.rotation.y=-car.steer;model.visible=camMode!==2;
  const mul=(Z0[vk]||5)/zoom;const fx=Math.cos(car.h),fz=Math.sin(car.h);
- if(camRot){const d=CD[vk]*mul;camPos.set(car.x-fx*d,fl+d*0.42+1.5,car.y-fz*d);camLook.set(car.x+fx*d*0.4,fl+1.2,car.y+fz*d*0.4);}
- else{const d=CD[vk]*mul*4;camPos.set(car.x-fx*2,fl+d,car.y-fz*2);camLook.set(car.x,fl,car.y);}
- if(!camInit){cam.position.copy(camPos);camInit=true;}else cam.position.lerp(camPos,Math.min(1,dt*4));cam.lookAt(camLook);
+ const BK={ltm:15,mopo:4.6,atv:5.8,bike:4.2,anglia:7.5},HI={ltm:5.2,mopo:1.9,atv:2.4,bike:1.9,anglia:2.8},EYE={ltm:[4.9,2.9,-0.6],mopo:[-0.1,1.55,0],atv:[0.1,1.7,0],bike:[0.05,1.65,0],anglia:[0.2,1.15,0.3]};
+ if(camMode===2){const e=EYE[vk];camPos.set(car.x+fx*e[0]-fz*e[2],fl+e[1],car.y+fz*e[0]+fx*e[2]);cam.position.copy(camPos);camLook.set(car.x+fx*30,fl+e[1]-0.4,car.y+fz*30);cam.lookAt(camLook);}
+ else{let back,high;if(camMode===3){back=3;high=CD[vk]*mul*4;}else{back=BK[vk]*mul*(camMode===1?1.9:1);high=HI[vk]*mul*(camMode===1?2.1:1);}
+  camPos.set(car.x-fx*back,fl+high,car.y-fz*back);if(!camInit){cam.position.copy(camPos);camInit=true;}else cam.position.lerp(camPos,1-Math.exp(-dt*5));
+  if(camMode===3)camLook.set(car.x,fl,car.y);else camLook.set(car.x+fx*3,fl+1.1*(vk==='ltm'?2:1),car.y+fz*3);cam.lookAt(camLook);}
  if(target){beacon.visible=true;beacon.position.set(target.x,0,target.y);arrow.visible=true;arrow.position.set(car.x,fl+VEH[vk].wid*0.9+({ltm:3.6,mopo:1.6,atv:2.4,bike:1.9,anglia:1.8}[vk]),car.y);arrow.rotation.y=-Math.atan2(target.y-car.y,target.x-car.x);arrow.scale.setScalar(vk==='ltm'?1.4:0.55);}else{beacon.visible=false;arrow.visible=false;}
  updateNameLabels();{const rn=info.street||'';const re=document.getElementById('road');if(rn){re.style.display='block';re.textContent=rn;}else re.style.display='none';}
  ctx.setTransform(1,0,0,1,0,0);ctx.clearRect(0,0,cv.width,cv.height);drawMini();
